@@ -22,7 +22,8 @@ spec:
     metadata:
       annotations:
         {{- $podAnnotations := .Values.scalarDbSagaServer.podAnnotations | default dict }}
-        {{- $chartAnnotations := dict "scalar-labs.com/config-checksum" (include (print $.Template.BasePath "/scalardb-saga-server/configmap.yaml") . | sha256sum) }}
+        {{- /* Hash only the content of server.properties and not the whole rendered ConfigMap. The metadata of the ConfigMap, such as the "helm.sh/chart" label, changes without any change of the configuration and must not restart the pods. */}}
+        {{- $chartAnnotations := dict "scalar-labs.com/config-checksum" (include "scalardb-saga-server.properties" . | sha256sum) }}
         {{- toYaml (merge $chartAnnotations $podAnnotations) | nindent 8 }}
       labels:
         {{- $podLabels := .Values.scalarDbSagaServer.podLabels | default dict }}
