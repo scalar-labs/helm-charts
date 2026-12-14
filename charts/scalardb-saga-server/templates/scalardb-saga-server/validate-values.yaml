@@ -6,9 +6,10 @@
   {{- end }}
 {{- end }}
 
-{{/* The reserved keys are read from the chart's own label helper so that they cannot drift from the labels the templates actually set. */}}
-{{- $chartLabels := include "scalardb-saga-server.labels" . | fromYaml }}
-{{- range $field := list "podLabels" "deploymentLabels" }}
+{{/* The reserved keys are read from the label helper that each resource actually uses, so that they cannot drift from the labels the templates set.
+     The pod template does not carry "helm.sh/chart", so that key is reserved only for the Deployment. */}}
+{{- $reservedLabels := dict "podLabels" (include "scalardb-saga-server.podLabels" . | fromYaml) "deploymentLabels" (include "scalardb-saga-server.labels" . | fromYaml) }}
+{{- range $field, $chartLabels := $reservedLabels }}
   {{- range $key, $value := index $.Values.scalarDbSagaServer $field }}
     {{- if hasKey $chartLabels $key }}
       {{- fail (printf "ScalarDB Saga Server: \"scalarDbSagaServer.%s\" cannot contain the key \"%s\" as it is managed by the chart." $field $key) }}
