@@ -144,11 +144,21 @@ spec:
         - name: tls-server-secret
           secret:
             secretName: {{ .Values.scalarDbSagaServer.tls.server.secretName }}
+            # Mount only the keys that the server reads. A key that is missing in the Secret then fails the mount, and the other keys of the Secret stay out of the pod.
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
       {{- end }}
       {{- if .Values.scalarDbSagaServer.tls.egress.secretName }}
         - name: tls-egress-secret
           secret:
             secretName: {{ .Values.scalarDbSagaServer.tls.egress.secretName }}
+            # Mount only the key that the server reads. The server falls back to the default CAs of the JVM without an error when "ca.crt" does not exist, so a Secret without that key must fail the mount instead. The other keys of the Secret, such as the private key of an issuer Secret, stay out of the pod.
+            items:
+              - key: ca.crt
+                path: ca.crt
       {{- end }}
       {{- with .Values.scalarDbSagaServer.extraVolumes }}
         {{- toYaml . | nindent 8 }}
