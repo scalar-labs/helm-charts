@@ -8,7 +8,7 @@ A Helm chart for ScalarDB Saga Server
 
 ## Maintainers
 
-| Name | Email | Url |
+| Name | Email | URL |
 | ---- | ------ | --- |
 | Takanori Yokoyama | <takanori.yokoyama@scalar-labs.com> |  |
 | Hiroyuki Yamada | <hiroyuki.yamada@scalar-labs.com> |  |
@@ -30,7 +30,7 @@ Kubernetes: `>= 1.31.0-0`
 | scalarDbSagaServer.affinity | object | `{}` | Affinity for the output Deployment definition. |
 | scalarDbSagaServer.configMapNames | object | `{"sagaDefinitions":"","sagaServices":""}` | Names of the two ConfigMaps that contain the Saga definitions and the Saga services configurations. The chart does not create these ConfigMaps. You must create them yourself in the release namespace before you install the chart. Each key of a ConfigMap becomes one file for the server, so create them from a directory, for example `kubectl create configmap saga-definitions --from-file=<dir>/`. `sagaDefinitions` holds the Saga definition files. `sagaServices` holds one `<service>.properties` file for each `service` named in those definitions. ScalarDB Saga Server hot-reloads both while it runs, so edit them in place. Do not set `immutable: true` on them, because that would block the update. |
 | scalarDbSagaServer.deploymentAnnotations | object | `{}` | Annotations to add to the Deployment. |
-| scalarDbSagaServer.deploymentLabels | object | `{}` | Labels to add to the Deployment. A key that the chart already sets, such as `app.kubernetes.io/name`, keeps the value of the chart and your value is dropped without an error. |
+| scalarDbSagaServer.deploymentLabels | object | `{}` | Labels to add to the Deployment. A key that the chart already sets, such as `app.kubernetes.io/name`, is managed by the chart and is rejected here. |
 | scalarDbSagaServer.extraVolumeMounts | list | `[]` | Additional volumeMounts on the output Deployment definition. |
 | scalarDbSagaServer.extraVolumes | list | `[]` | Additional volumes on the output Deployment definition. |
 | scalarDbSagaServer.image | object | `{"pullPolicy":"IfNotPresent","repository":"ghcr.io/scalar-labs/scalardb-saga-server","tag":""}` | This sets the container image more information can be found here: https://kubernetes.io/docs/concepts/containers/images/ |
@@ -41,7 +41,7 @@ Kubernetes: `>= 1.31.0-0`
 | scalarDbSagaServer.logLevel | string | `"INFO"` | Log level for the ScalarDB Saga server. Passed to the container as the `SCALAR_DB_SAGA_LOG_LEVEL` environment variable. |
 | scalarDbSagaServer.nodeSelector | object | `{}` | Node selector for the output Deployment definition. |
 | scalarDbSagaServer.podAnnotations | object | `{}` | Annotations to add to the pods. The key `scalar-labs.com/config-checksum` is managed by the chart and is rejected here. |
-| scalarDbSagaServer.podLabels | object | `{}` | Labels to add to the pods. A key that the chart already sets, such as `app.kubernetes.io/name`, keeps the value of the chart and your value is dropped without an error. |
+| scalarDbSagaServer.podLabels | object | `{}` | Labels to add to the pods. A key that the chart already sets, such as `app.kubernetes.io/name`, is managed by the chart and is rejected here. |
 | scalarDbSagaServer.podSecurityContext | object | `{"seccompProfile":{"type":"RuntimeDefault"}}` | Security context of the pod. |
 | scalarDbSagaServer.properties | object | `{"scalar":{"db":{"contact_points":"","password":"${env:SCALAR_DB_PASSWORD}","saga":{"server":{"tls":{"enabled":false}}},"storage":"","username":"${env:SCALAR_DB_USERNAME}"}}}` | ScalarDB Saga server specific configurations. These configurations will be converted to server.properties file and mounted as a ConfigMap in the deployment. You must write the configurations in nested form. A key that contains a "." (for example, `scalar.db.storage: jdbc`) is rejected because such a key is rendered as is and can set the same property twice. A value must be a single-line scalar. A list, a value that contains a newline, and a value that ends with a backslash are rejected, because server.properties is a line-based format and each of them would be read back as something other than what you wrote. If you want to avoid writing credentials in this file, you can refer to environment variables with the `${env:<NAME>}` syntax. In that case, you must create a secret resource that contains the environment variables and set its name to `scalarDbSagaServer.secretNames`. For example, you can create the secret resource by running `kubectl create secret generic scalardb-credentials-secret --from-literal=SCALAR_DB_USERNAME=postgres --from-literal=SCALAR_DB_PASSWORD=postgres`. Changing these configurations restarts the pods, because the server reads server.properties only at startup. |
 | scalarDbSagaServer.replicaCount | int | `3` | Number of ScalarDB Saga server pods to run. |
@@ -64,8 +64,8 @@ Kubernetes: `>= 1.31.0-0`
 | scalarDbSagaServer.serviceAccount.name | string | `""` | The name of the service account to use. If not set and create is true, a name is generated using the fullname template. |
 | scalarDbSagaServer.tls | object | `{"egress":{"secretName":""},"server":{"secretName":""}}` | TLS configuration for the output Deployment definition. `server` covers the incoming connections to ScalarDB Saga Server. `egress` covers the outgoing connections that it makes to the Saga services. The two are independent, so set only the side you need. |
 | scalarDbSagaServer.tls.egress.secretName | string | `""` | The name of the secret containing the CA certificate for egress. We expect this secret to have the key 'ca.crt'. ScalarDB Saga Server uses this CA, typically an intermediate CA, to verify the certificates of the HTTPS APIs that it calls as a client. Set this when any `base_url` in the ConfigMap named by `scalarDbSagaServer.configMapNames.sagaServices` uses `https://`. |
-| scalarDbSagaServer.tls.server.secretName | string | `""` | The name of the secret containing the TLS certificate and key. We expect this secret to have the keys 'tls.crt', 'tls.key', and 'ca.crt'. Set this together with `scalarDbSagaServer.properties.scalar.db.saga.server.tls.enabled`, which the chart also reads to select the scheme of the health probes. Setting only one of the two is rejected. |
+| scalarDbSagaServer.tls.server.secretName | string | `""` | The name of the secret containing the TLS certificate and key. We expect this secret to have the keys 'tls.crt' and 'tls.key'. Set this together with `scalarDbSagaServer.properties.scalar.db.saga.server.tls.enabled`, which the chart also reads to select the scheme of the health probes. Setting only one of the two is rejected. |
 | scalarDbSagaServer.tolerations | list | `[]` | Tolerations for the output Deployment definition. |
 
 ----------------------------------------------
-Autogenerated from chart metadata using [helm-docs v1.14.2](https://github.com/norwoodj/helm-docs/releases/v1.14.2)
+Autogenerated from chart metadata using [helm-docs v1.15.1](https://github.com/norwoodj/helm-docs/releases/v1.15.1)

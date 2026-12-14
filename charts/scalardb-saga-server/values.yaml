@@ -22,7 +22,7 @@ scalarDbSagaServer:
   # -- TLS configuration for the output Deployment definition. `server` covers the incoming connections to ScalarDB Saga Server. `egress` covers the outgoing connections that it makes to the Saga services. The two are independent, so set only the side you need.
   tls:
     server:
-      # -- The name of the secret containing the TLS certificate and key. We expect this secret to have the keys 'tls.crt', 'tls.key', and 'ca.crt'.
+      # -- The name of the secret containing the TLS certificate and key. We expect this secret to have the keys 'tls.crt' and 'tls.key'.
       # Set this together with `scalarDbSagaServer.properties.scalar.db.saga.server.tls.enabled`, which the chart also reads to select the scheme of the health probes. Setting only one of the two is rejected.
       secretName: ""
     egress:
@@ -78,11 +78,11 @@ scalarDbSagaServer:
 
   # -- Annotations to add to the pods. The key `scalar-labs.com/config-checksum` is managed by the chart and is rejected here.
   podAnnotations: {}
-  # -- Labels to add to the pods. A key that the chart already sets, such as `app.kubernetes.io/name`, keeps the value of the chart and your value is dropped without an error.
+  # -- Labels to add to the pods. A key that the chart already sets, such as `app.kubernetes.io/name`, is managed by the chart and is rejected here.
   podLabels: {}
   # -- Annotations to add to the Deployment.
   deploymentAnnotations: {}
-  # -- Labels to add to the Deployment. A key that the chart already sets, such as `app.kubernetes.io/name`, keeps the value of the chart and your value is dropped without an error.
+  # -- Labels to add to the Deployment. A key that the chart already sets, such as `app.kubernetes.io/name`, is managed by the chart and is rejected here.
   deploymentLabels: {}
 
   # -- Security context of the pod.
