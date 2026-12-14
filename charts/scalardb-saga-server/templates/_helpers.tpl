@@ -35,6 +35,16 @@ Common labels
 */}}
 {{- define "scalardb-saga-server.labels" -}}
 helm.sh/chart: {{ include "scalardb-saga-server.chart" . }}
+{{ include "scalardb-saga-server.podLabels" . }}
+{{- end }}
+
+{{/*
+Pod labels
+These are the common labels without "helm.sh/chart". That label describes the chart that packaged
+the release and not the pod itself, and its value changes with every chart version, so it must
+not be a part of the pod template.
+*/}}
+{{- define "scalardb-saga-server.podLabels" -}}
 {{ include "scalardb-saga-server.selectorLabels" . }}
 {{- if .Chart.AppVersion }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}

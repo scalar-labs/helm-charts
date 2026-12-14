@@ -26,8 +26,8 @@ spec:
         {{- toYaml (merge $chartAnnotations $podAnnotations) | nindent 8 }}
       labels:
         {{- $podLabels := .Values.scalarDbSagaServer.podLabels | default dict }}
-        {{- $chartLabels := include "scalardb-saga-server.labels" . | fromYaml }}
-        {{- toYaml (merge $chartLabels $podLabels) | nindent 8 }}
+        {{- $chartPodLabels := include "scalardb-saga-server.podLabels" . | fromYaml }}
+        {{- toYaml (merge $chartPodLabels $podLabels) | nindent 8 }}
     spec:
       {{- with .Values.scalarDbSagaServer.imagePullSecrets }}
       imagePullSecrets:
