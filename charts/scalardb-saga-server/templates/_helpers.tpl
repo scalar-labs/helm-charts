@@ -43,12 +43,12 @@ Pod labels
 These are the common labels without "helm.sh/chart". That label describes the chart that packaged
 the release and not the pod itself, and its value changes with every chart version, so it must
 not be a part of the pod template.
+The optional "app.kubernetes.io/version" label is not set on any resource on purpose. The chart
+appVersion is not the version that runs when "image.tag" is overridden, and an image tag is not
+always a valid label value. The version that runs is available from the image of the pod.
 */}}
 {{- define "scalardb-saga-server.podLabels" -}}
 {{ include "scalardb-saga-server.selectorLabels" . }}
-{{- if .Chart.AppVersion }}
-app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
-{{- end }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 scalar-labs.com/app: scalardb-saga-server
 {{- end }}
