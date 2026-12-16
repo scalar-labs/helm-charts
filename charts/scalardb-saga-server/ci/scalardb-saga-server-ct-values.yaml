@@ -10,7 +10,7 @@ scalarDbSagaServer:
           server:
             security:
               insecure_mode:
-                enabled: true
+                enabled: "true"
   configMapNames:
     sagaDefinitions: "saga-definitions"
     sagaServices: "saga-services"

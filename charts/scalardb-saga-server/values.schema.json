@@ -107,7 +107,7 @@
                                                             "type": "object",
                                                             "properties": {
                                                                 "enabled": {
-                                                                    "type": "boolean"
+                                                                    "type": "string"
                                                                 }
                                                             }
                                                         }

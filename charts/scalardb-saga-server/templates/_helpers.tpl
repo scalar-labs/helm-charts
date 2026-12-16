@@ -76,6 +76,16 @@ Create the name of the service account to use
 Convert a nested map into Java .properties lines ("a.b.c=value").
 Keys are joined with ".", nested maps are walked recursively and
 map keys are rendered in alphabetical order.
+
+Every value is a string, because "validateNestedKeys" rejects any other kind. The "toString" below
+only keeps this template from failing before that validation reports the actual problem.
+A value is escaped so that java.util.Properties reads back exactly what the author wrote.
+The server loads the file with Properties.load(InputStream), which reads it as ISO-8859-1 and
+treats a backslash as an escape character. "printf %+q" produces an ASCII-only form whose escapes
+("\\", "\t", "\"" and "\uXXXX") are the ones that Properties.load understands. The escapes that
+it would not understand cannot appear, because "validateNestedKeys" rejects the characters that
+produce them. A leading space is escaped separately, because Properties.load skips the white
+space in front of a value.
 Usage: include "scalardb-saga-server.toProperties" (dict "prefix" "" "values" .Values.scalarDbSagaServer.properties)
 */}}
 {{- define "scalardb-saga-server.toProperties" -}}
@@ -88,7 +98,8 @@ Usage: include "scalardb-saga-server.toProperties" (dict "prefix" "" "values" .V
 {{- if kindIs "map" $value -}}
 {{- include "scalardb-saga-server.toProperties" (dict "prefix" $name "values" $value) -}}
 {{- else -}}
-{{ $name }}={{ $value }}
+{{- $escaped := printf "%+q" ($value | toString) | trimPrefix "\"" | trimSuffix "\"" -}}
+{{ $name }}={{ regexReplaceAll "^ " $escaped "\\ " }}
 {{ end -}}
 {{- end -}}
 {{- end }}
@@ -105,10 +116,18 @@ written in nested form. A dotted key is rendered as is, which makes it possible 
 set the same property twice (once nested and once dotted) without any error, and
 the chart itself reads settings such as the TLS flag only from the nested form.
 
-Leaf values: fail on the shapes that "toProperties" would write out verbatim and that
-java.util.Properties then reads as something else than the author wrote. Each of them
-renders without any error and produces a valid ConfigMap, so without this check the
-corruption is only visible once the server reads the file.
+Leaf values: fail on the values that cannot be written to server.properties in a way that
+java.util.Properties reads back as what the author wrote. Each of them renders without any
+error and produces a valid ConfigMap, so without this check the corruption is only visible
+once the server reads the file.
+Only a string is accepted, without any exception. The reason is on the Java side: a Java
+properties file has only strings, and the server parses the text of each value by itself (for
+example with Long.parseLong for a number), so the text must reach the file exactly as the author
+wrote it. Helm converts a value that is not a string before the chart can read it, so the
+original notation is lost: 1209600 is written as 1.2096e+06, 0123 as 83, and off as false.
+A string is escaped by "toProperties", so a backslash or a non-ASCII character is not rejected.
+The characters that are rejected are the ones for which "printf %+q" produces an escape that
+java.util.Properties does not understand.
 Usage: include "scalardb-saga-server.validateNestedKeys" (dict "prefix" "" "values" .Values.scalarDbSagaServer.properties)
 */}}
 {{- define "scalardb-saga-server.validateNestedKeys" -}}
@@ -124,14 +143,18 @@ Usage: include "scalardb-saga-server.validateNestedKeys" (dict "prefix" "" "valu
 {{- if kindIs "map" $value -}}
 {{- include "scalardb-saga-server.validateNestedKeys" (dict "prefix" $name "values" $value) -}}
 {{- else -}}
-{{- if kindIs "slice" $value -}}
-{{- fail (printf "ScalarDB Saga Server: the value of \"scalarDbSagaServer.properties\" key \"%s\" is a list, which is written to server.properties as \"[a b]\". Write it as a single string instead." $name) -}}
+{{- if not (kindIs "string" $value) -}}
+{{- fail (printf "ScalarDB Saga Server: the value of \"scalarDbSagaServer.properties\" key \"%s\" must be a string, but it is %s. Helm converts a value that is not a string before the chart can read it, so it is not written to server.properties as you wrote it. For example, 1209600 is written as 1.2096e+06, 0123 as 83, and off as false. Quote the value, for example \"1209600\" or \"true\", or use \"--set-string\" instead of \"--set\"." $name (kindIs "invalid" $value | ternary "null" (printf "of the kind \"%s\"" (kindOf $value)))) -}}
+{{- else -}}
+{{- if contains "\n" $value -}}
+{{- fail (printf "ScalarDB Saga Server: the value of \"scalarDbSagaServer.properties\" key \"%s\" contains a newline. A property value is expected to be a single line. If you wrote the value as a YAML block scalar, write it as a plain or quoted string instead." $name) -}}
 {{- end -}}
-{{- if contains "\n" ($value | toString) -}}
-{{- fail (printf "ScalarDB Saga Server: the value of \"scalarDbSagaServer.properties\" key \"%s\" contains a newline. server.properties is a line-based format, so the part after the newline is read as a separate property." $name) -}}
+{{- if regexMatch "[\\x00-\\x08\\x0b-\\x1f\\x7f]" $value -}}
+{{- fail (printf "ScalarDB Saga Server: the value of \"scalarDbSagaServer.properties\" key \"%s\" contains a control character other than a tab, which cannot be written to server.properties in a form that the server reads back correctly." $name) -}}
 {{- end -}}
-{{- if hasSuffix "\\" ($value | toString) -}}
-{{- fail (printf "ScalarDB Saga Server: the value of \"scalarDbSagaServer.properties\" key \"%s\" ends with a backslash, which continues the line in server.properties and swallows the property written after it." $name) -}}
+{{- if regexMatch "[\\x{10000}-\\x{10FFFF}]" $value -}}
+{{- fail (printf "ScalarDB Saga Server: the value of \"scalarDbSagaServer.properties\" key \"%s\" contains a character outside the Basic Multilingual Plane, such as an emoji, which cannot be written to server.properties in a form that the server reads back correctly." $name) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
@@ -152,5 +175,5 @@ Never pass the include itself to "if" or to "ternary". An "if" would always take
 and "ternary" needs a real bool and fails with "wrong type for value; expected bool; got string".
 */}}
 {{- define "scalardb-saga-server.tlsEnabled" -}}
-{{- dig "scalar" "db" "saga" "server" "tls" "enabled" false (.Values.scalarDbSagaServer.properties | default dict) -}}
+{{- dig "scalar" "db" "saga" "server" "tls" "enabled" "false" (.Values.scalarDbSagaServer.properties | default dict) -}}
 {{- end }}

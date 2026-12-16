@@ -1,10 +1,13 @@
 scalarDbSagaServer:
 
-  # Note: `scalar.db.saga.server.tls.enabled` is declared in the default tree below so that the generated values schema types it as a boolean.
-  # If it is removed, a quoted "true" or "false" passes validation again and is then read as a non-empty string, which makes the TLS checks report the opposite setting.
+  # Note: `scalar.db.saga.server.tls.enabled` is a string like every other property. The chart also reads it to select the scheme of the health probes and to check the TLS secret.
+  # For that reason, the chart rejects any value other than "true" or "false" for it. The server would also accept a value such as "TRUE", but the chart would then read the opposite setting.
   # -- ScalarDB Saga server specific configurations. These configurations will be converted to server.properties file and mounted as a ConfigMap in the deployment.
   # You must write the configurations in nested form. A key that contains a "." (for example, `scalar.db.storage: jdbc`) is rejected because such a key is rendered as is and can set the same property twice.
-  # A value must be a single-line scalar. A list, a value that contains a newline, and a value that ends with a backslash are rejected, because server.properties is a line-based format and each of them would be read back as something other than what you wrote.
+  # A value must be a string, without any exception. This comes from the Java side: server.properties is a Java properties file, in which every value is a string, and the server parses the text of each value by itself, for example as a number or a boolean. The text must therefore reach the file exactly as you wrote it.
+  # Quote a number and a boolean, for example `"1209600"` and `"true"`, and use `--set-string` instead of `--set` for them. A value that is not a string is rejected, because Helm converts it before the chart can read it and the original notation is lost. For example, `1209600` would be written as `1.2096e+06`, `0123` as `83`, and `off` as `false`.
+  # Write a value literally. The chart escapes backslashes and non-ASCII characters for server.properties, so do not escape them yourself.
+  # A value that contains a newline or another control character except a tab, and a value that contains a character outside the Basic Multilingual Plane, such as an emoji, are rejected, because each of them would be read back as something other than what you wrote.
   # The keys `scalar.db.saga.server.host`, `scalar.db.saga.server.http.port`, `scalar.db.saga.server.http.enabled`, and `scalar.db.saga.server.grpc.port` are managed by the chart and are rejected here. In Kubernetes, the ports that clients connect to are set on the Service, so use `scalarDbSagaServer.service.http.port` and `scalarDbSagaServer.service.grpc.port` instead. Changing the address or the ports that the server listens on inside the container has no practical effect, and the health probes rely on the HTTP endpoint at its default port.
   # If you want to avoid writing credentials in this file, you can refer to environment variables with the `${env:<NAME>}` syntax. In that case, you must create a secret resource that contains the environment variables and set its name to `scalarDbSagaServer.secretNames`. For example, you can create the secret resource by running `kubectl create secret generic scalardb-credentials-secret --from-literal=SCALAR_DB_USERNAME=postgres --from-literal=SCALAR_DB_PASSWORD=postgres`.
   # Changing these configurations restarts the pods, because the server reads server.properties only at startup.
@@ -18,7 +21,7 @@ scalarDbSagaServer:
         saga:
           server:
             tls:
-              enabled: false
+              enabled: "false"
 
   # -- TLS configuration for the output Deployment definition. `server` covers the incoming connections to ScalarDB Saga Server. `egress` covers the outgoing connections that it makes to the Saga services. The two are independent, so set only the side you need.
   tls:

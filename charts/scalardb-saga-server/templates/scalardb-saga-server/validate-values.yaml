@@ -87,6 +87,14 @@
   {{- fail "ScalarDB Saga Server: \"scalarDbSagaServer.properties.scalar.db.contact_points\" must be set because ScalarDB Saga Server requires the contact points of the backend storage to run." }}
 {{- end }}
 
+{{/* Validate that the TLS setting of the server is exactly "true" or "false".
+     The chart reads this property to select the scheme of the health probes and to check the TLS secret, and it compares the value with the exact string "true".
+     The server parses a boolean after trimming it and without regard to case, so a value such as "TRUE" or " true " would enable TLS on the server while the chart reads it as disabled. A value given as "${env:<NAME>}" cannot be read here at all. */}}
+{{- $tlsEnabledValue := dig "scalar" "db" "saga" "server" "tls" "enabled" "false" $properties }}
+{{- if not (has $tlsEnabledValue (list "true" "false")) }}
+  {{- fail (printf "ScalarDB Saga Server: \"scalarDbSagaServer.properties.scalar.db.saga.server.tls.enabled\" must be exactly \"true\" or \"false\", but it is \"%v\". The chart reads this value to select the scheme of the health probes, so it cannot be written in another case, with surrounding spaces, or as \"${env:<NAME>}\"." $tlsEnabledValue) }}
+{{- end }}
+
 {{/* Validate that the TLS secret and the TLS setting of the server are consistent */}}
 {{/* The "eq ... \"true\"" is required: the helper returns a string. See its comment in _helpers.tpl. */}}
 {{- $tlsEnabled := eq (include "scalardb-saga-server.tlsEnabled" .) "true" }}
