@@ -66,6 +66,18 @@
 {{/* Validate that the server properties are written in nested form */}}
 {{- include "scalardb-saga-server.validateNestedKeys" (dict "prefix" "" "values" $properties) }}
 
+{{/* Validate that the properties do not change where the server listens inside the container.
+     In Kubernetes, the ports that clients connect to are set on the Service ("scalarDbSagaServer.service.http.port" and "scalarDbSagaServer.service.grpc.port"). Every pod has its own IP address, so changing the address or the ports inside the container has no practical effect.
+     The container ports and the health probes of the Deployment are fixed to the defaults of the server, and the probes use the HTTP endpoint. Setting one of these keys would therefore leave the pods unready or the Service pointing at a port that nothing listens on.
+     The presence of a key is rejected, not a particular value, so that a value given as "${env:<NAME>}", which cannot be read here, is covered as well.
+     The check reads the rendered properties, which is safe because the keys are known to be in nested form at this point. */}}
+{{- $renderedProperties := include "scalardb-saga-server.properties" . }}
+{{- range $key := list "scalar.db.saga.server.host" "scalar.db.saga.server.http.port" "scalar.db.saga.server.http.enabled" "scalar.db.saga.server.grpc.port" }}
+  {{- if regexMatch (printf "(?m)^%s=" (regexQuoteMeta $key)) $renderedProperties }}
+    {{- fail (printf "ScalarDB Saga Server: \"scalarDbSagaServer.properties.%s\" cannot be set because the chart manages the address and the ports that the server listens on inside the container. Changing them inside the container has no practical effect, and the health probes rely on the HTTP endpoint at its default port. To change the ports that clients connect to, set \"scalarDbSagaServer.service.http.port\" and \"scalarDbSagaServer.service.grpc.port\" instead." $key) }}
+  {{- end }}
+{{- end }}
+
 {{/* Validate that the server properties required to run ScalarDB Saga Server are set */}}
 {{- if not (dig "scalar" "db" "storage" "" $properties) }}
   {{- fail "ScalarDB Saga Server: \"scalarDbSagaServer.properties.scalar.db.storage\" must be set because ScalarDB Saga Server requires the backend storage to run." }}
