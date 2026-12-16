@@ -82,6 +82,9 @@
                         }
                     }
                 },
+                "preStopSleepSeconds": {
+                    "type": "integer"
+                },
                 "properties": {
                     "type": "object",
                     "properties": {
@@ -204,6 +207,9 @@
                             "type": "string"
                         }
                     }
+                },
+                "terminationGracePeriodSeconds": {
+                    "type": "integer"
                 },
                 "tls": {
                     "type": "object",

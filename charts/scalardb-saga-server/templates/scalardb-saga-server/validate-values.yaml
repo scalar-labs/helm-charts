@@ -50,6 +50,13 @@
   {{- end }}
 {{- end }}
 
+{{/* Validate that the preStop sleep ends before the termination grace period does.
+     The grace period starts when the termination starts, so it includes the sleep. If the sleep is as long as the grace period or longer, the container is killed before the server can shut down gracefully, and nothing reports it.
+     This only guarantees that some time is left when the server receives SIGTERM. Whether that time is enough depends on the shutdown timeout of the server, which is not checked here. */}}
+{{- if ge (int .Values.scalarDbSagaServer.preStopSleepSeconds) (int .Values.scalarDbSagaServer.terminationGracePeriodSeconds) }}
+  {{- fail (printf "ScalarDB Saga Server: \"scalarDbSagaServer.preStopSleepSeconds\" (%d) must be less than \"scalarDbSagaServer.terminationGracePeriodSeconds\" (%d). The grace period includes the sleep, so the container would be killed before the server can shut down gracefully." (int .Values.scalarDbSagaServer.preStopSleepSeconds) (int .Values.scalarDbSagaServer.terminationGracePeriodSeconds)) }}
+{{- end }}
+
 {{/* Validate that the ConfigMap names required to run ScalarDB Saga Server are set */}}
 
 {{- if not .Values.scalarDbSagaServer.configMapNames.sagaDefinitions }}

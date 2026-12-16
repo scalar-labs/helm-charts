@@ -37,6 +37,12 @@ scalarDbSagaServer:
   # -- Number of ScalarDB Saga server pods to run.
   replicaCount: 3
 
+  # -- How long Kubernetes waits for a terminating pod before it kills the container, in seconds. The time starts when the termination starts, so it includes `scalarDbSagaServer.preStopSleepSeconds`. A value that is equal to `scalarDbSagaServer.preStopSleepSeconds` or less is rejected. This must also be longer than the sum of `scalarDbSagaServer.preStopSleepSeconds` and `scalarDbSagaServer.properties.scalar.db.saga.server.shutdown.timeout_millis`, which is 30000 (30 seconds) by default, with some headroom, because the server marks the sagas that are still active for recovery after that timeout. If you raise the timeout, for example to wait for the running sagas with the `WAIT_ALL_SAGAS` shutdown mode, raise this value together. Otherwise, the container is killed in the middle of the shutdown.
+  terminationGracePeriodSeconds: 60
+
+  # -- How long a terminating pod waits before Kubernetes sends SIGTERM to the container, in seconds. Kubernetes removes a terminating pod from the Service endpoints in parallel with stopping the container, and the server stops accepting new requests as soon as it receives SIGTERM. Without this wait, a new connection can still be routed to the pod and be refused until the removal reaches every node. During the wait, the server keeps serving requests. This time is part of `scalarDbSagaServer.terminationGracePeriodSeconds`, so it must be less than that value. A value that is equal to it or greater is rejected, because the container would be killed before the server can shut down gracefully. Set 0 to disable the wait.
+  preStopSleepSeconds: 5
+
   # -- This sets the container image more information can be found here: https://kubernetes.io/docs/concepts/containers/images/
   image:
     repository: "ghcr.io/scalar-labs/scalardb-saga-server"

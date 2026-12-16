@@ -36,7 +36,7 @@ spec:
       {{- end }}
       serviceAccountName: {{ include "scalardb-saga-server.serviceAccountName" . }}
       automountServiceAccountToken: {{ .Values.scalarDbSagaServer.serviceAccount.automount }}
-      terminationGracePeriodSeconds: 60
+      terminationGracePeriodSeconds: {{ .Values.scalarDbSagaServer.terminationGracePeriodSeconds }}
       {{- with .Values.scalarDbSagaServer.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
@@ -73,6 +73,14 @@ spec:
             - secretRef:
                 name: {{ . }}
             {{- end }}
+          {{- end }}
+          {{- if gt (int .Values.scalarDbSagaServer.preStopSleepSeconds) 0 }}
+          # Keep serving while Kubernetes removes the terminating pod from the Service endpoints. The server stops accepting new requests as soon as it receives SIGTERM, and the removal runs in parallel with it, so without this wait a new connection can be routed to the pod and be refused.
+          # The sleep action is run by the kubelet, so it does not need a "sleep" command in the image. A zero-second sleep needs another feature gate, so the hook is omitted instead.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.scalarDbSagaServer.preStopSleepSeconds }}
           {{- end }}
           startupProbe:
             httpGet:
