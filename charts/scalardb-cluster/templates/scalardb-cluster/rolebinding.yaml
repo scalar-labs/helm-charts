@@ -3,7 +3,7 @@ This RoleBinding is not created for the "google" platform because Google
 Cloud Marketplace's deployer provisions the equivalent RBAC resources
 itself as part of the Application installation.
 */}}
-{{- if ne .Values.global.platform "google" }}
+{{- if or (ne .Values.global.platform "google") (not .Values.global.google.applicationUid) }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
