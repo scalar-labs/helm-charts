@@ -13,7 +13,7 @@ scalarDbAnalyticsServer:
 
   image:
     # -- Docker image repository of ScalarDB Analytics Server.
-    repository: "ghcr.io/scalar-labs/scalardb-analytics-server-byol"
+    repository: "ghcr.io/scalar-labs/scalardb-analytics-enterprise-server"
     # -- Specify a image pulling policy.
     pullPolicy: "IfNotPresent"
     # -- Override the image tag whose default is the chart appVersion
