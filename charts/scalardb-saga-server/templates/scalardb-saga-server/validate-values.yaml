@@ -90,7 +90,8 @@
   {{- fail "ScalarDB Saga Server: \"scalarDbSagaServer.properties.scalar.db.storage\" must be set because ScalarDB Saga Server requires the backend storage to run." }}
 {{- end }}
 
-{{- if not (dig "scalar" "db" "contact_points" "" $properties) }}
+{{/* "scalar.db.contact_points" is not required when "scalar.db.storage" is "multi-storage". */}}
+{{- if and (ne (dig "scalar" "db" "storage" "" $properties) "multi-storage") (not (dig "scalar" "db" "contact_points" "" $properties)) }}
   {{- fail "ScalarDB Saga Server: \"scalarDbSagaServer.properties.scalar.db.contact_points\" must be set because ScalarDB Saga Server requires the contact points of the backend storage to run." }}
 {{- end }}
 
