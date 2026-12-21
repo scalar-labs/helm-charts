@@ -34,7 +34,7 @@ Create chart name and version as used by the chart label.
 Common labels
 */}}
 {{- define "scalardb-saga-server.labels" -}}
-helm.sh/chart: {{ include "scalardb-saga-server.chart" . }}
+helm.sh/chart: {{ include "scalardb-saga-server.chart" . | quote }}
 {{ include "scalardb-saga-server.podLabels" . }}
 {{- end }}
 
@@ -49,16 +49,19 @@ always a valid label value. The version that runs is available from the image of
 */}}
 {{- define "scalardb-saga-server.podLabels" -}}
 {{ include "scalardb-saga-server.selectorLabels" . }}
-app.kubernetes.io/managed-by: {{ .Release.Service }}
+app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
 scalar-labs.com/app: scalardb-saga-server
 {{- end }}
 
 {{/*
 Selector labels
+The values are quoted because a label value must be a string. Without the quotes, a release name
+such as "123" or a "nameOverride" such as "true" is rendered as a YAML number or boolean, which
+the API server rejects.
 */}}
 {{- define "scalardb-saga-server.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "scalardb-saga-server.name" . }}
-app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/name: {{ include "scalardb-saga-server.name" . | quote }}
+app.kubernetes.io/instance: {{ .Release.Name | quote }}
 {{- end }}
 
 {{/*
