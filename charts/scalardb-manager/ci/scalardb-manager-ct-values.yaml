@@ -1,0 +1,32 @@
+scalarDbManager:
+  frontend:
+    httpRoute:
+      # The CI environment has the HTTPRoute CRD only. It has neither a Gateway nor a Gateway controller, so the Gateway below does not exist.
+      # The HTTPRoute is created anyway, because the API server does not require its parent to exist. The frontend is not accessed through it in the CI.
+      parentRefs:
+        - name: ci-gateway
+          sectionName: https
+
+  backend:
+    properties:
+      spring:
+        datasource:
+          # The "scalardb_manager" database is created in the CI workflow, so that the backend does not share a database with the other charts.
+          url: jdbc:postgresql://postgresql.default.svc.cluster.local:5432/scalardb_manager
+          username: postgres
+          password: postgres
+      scalardb-manager:
+        # The target is the ScalarDB Cluster that the CI workflow deploys for the Scalar Admin for Kubernetes test.
+        targets:
+          - type: scalardb-cluster
+            displayName: ScalarDB Cluster for CI
+            cluster:
+              id: scalardb-cluster-for-ci
+              endpoint: scalardb-cluster-for-scalar-admin-for-kubernetes-headless.default.svc.cluster.local:60053
+            auth:
+              enabled: false
+            runtime:
+              type: kubernetes
+              namespace: default
+              deployment: scalardb-cluster-for-scalar-admin-for-kubernetes-node
+              adminPort: 60053

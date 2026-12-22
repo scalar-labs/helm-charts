@@ -1,0 +1,102 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "scalardb-manager.frontend.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  {{- with .Values.scalarDbManager.frontend.deploymentAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  labels:
+    {{- $deploymentLabels := .Values.scalarDbManager.frontend.deploymentLabels | default dict }}
+    {{- $chartLabels := include "scalardb-manager.frontend.labels" . | fromYaml }}
+    {{- toYaml (merge $chartLabels $deploymentLabels) | nindent 4 }}
+spec:
+  # The number of replicas is fixed to 1 for now, and it is not configurable.
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "scalardb-manager.frontend.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.scalarDbManager.frontend.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- $podLabels := .Values.scalarDbManager.frontend.podLabels | default dict }}
+        {{- $chartPodLabels := include "scalardb-manager.frontend.podLabels" . | fromYaml }}
+        {{- toYaml (merge $chartPodLabels $podLabels) | nindent 8 }}
+    spec:
+      {{- with .Values.scalarDbManager.frontend.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "scalardb-manager.frontend.serviceAccountName" . }}
+      # This is set here only, and not on the ServiceAccount. The pod spec takes precedence over the setting of the ServiceAccount, so "serviceAccount.automount" is also applied when "serviceAccount.create" is false and the chart does not create the ServiceAccount.
+      automountServiceAccountToken: {{ .Values.scalarDbManager.frontend.serviceAccount.automount }}
+      {{- with .Values.scalarDbManager.frontend.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: frontend
+          {{- with .Values.scalarDbManager.frontend.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          image: "{{ .Values.scalarDbManager.frontend.image.repository }}:{{ .Values.scalarDbManager.frontend.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.scalarDbManager.frontend.image.pullPolicy }}
+          ports:
+            # The container port is fixed to the port that the frontend listens on. It is not taken from "service.port", because that value only sets the port of the Service and does not change where the frontend listens.
+            - name: http
+              containerPort: 13000
+              protocol: TCP
+          env:
+            - name: BACKEND_URL
+              value: "http://{{ include "scalardb-manager.backend.fullname" . }}:{{ .Values.scalarDbManager.backend.service.port }}"
+          # The probes are fixed here on purpose. They use "/", which the frontend serves without calling the backend. The paths under "/api/v1" are not used, because they are proxied to the backend and fail when the backend is unavailable, which would restart the frontend or remove it from the Service.
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          {{- with .Values.scalarDbManager.frontend.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.scalarDbManager.frontend.extraVolumeMounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.scalarDbManager.frontend.extraVolumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.scalarDbManager.frontend.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.scalarDbManager.frontend.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.scalarDbManager.frontend.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

@@ -1,0 +1,14 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "scalardb-manager.backend.clusterRoleName" . }}
+  labels:
+    {{- include "scalardb-manager.backend.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "scalardb-manager.backend.serviceAccountName" . | quote }}
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: ClusterRole
+  name: {{ include "scalardb-manager.backend.clusterRoleName" . }}
+  apiGroup: rbac.authorization.k8s.io

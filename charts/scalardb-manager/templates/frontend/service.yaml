@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "scalardb-manager.frontend.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "scalardb-manager.frontend.labels" . | nindent 4 }}
+  {{- with .Values.scalarDbManager.frontend.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  # The type is fixed to ClusterIP. The frontend must be accessed through the Gateway, which terminates TLS, so the Service is not exposed outside the cluster directly.
+  type: ClusterIP
+  ports:
+    - port: {{ .Values.scalarDbManager.frontend.service.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "scalardb-manager.frontend.selectorLabels" . | nindent 4 }}

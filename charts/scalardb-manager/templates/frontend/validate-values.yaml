@@ -1,0 +1,44 @@
+{{/*
+Validate the values of the frontend component.
+This file does not generate any resources.
+*/}}
+
+{{/*
+The labels managed by the chart always win over the user supplied ones because the Deployment "merge"s them with the chart ones as the first argument.
+The check below exists so that a user who sets one of them is told that the value is ignored, instead of losing it silently.
+The reserved keys are read from the label helper that each resource actually uses, so that they cannot drift from the labels the templates set.
+The pod template does not carry "helm.sh/chart", so that key is reserved only for the Deployment.
+*/}}
+{{- $reservedLabels := dict "podLabels" (include "scalardb-manager.frontend.podLabels" . | fromYaml) "deploymentLabels" (include "scalardb-manager.frontend.labels" . | fromYaml) }}
+{{- range $field, $chartLabels := $reservedLabels }}
+  {{- range $key, $value := index $.Values.scalarDbManager.frontend $field }}
+    {{- if hasKey $chartLabels $key }}
+      {{- fail (printf "ScalarDB Manager: \"scalarDbManager.frontend.%s\" cannot contain the key \"%s\" as it is managed by the chart." $field $key) }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+
+{{/*
+The HTTPRoute must attach to at least one Gateway.
+ScalarDB Manager requires TLS termination with the Gateway API, so the HTTPRoute is always created and cannot be disabled.
+*/}}
+{{- if not .Values.scalarDbManager.frontend.httpRoute.parentRefs }}
+  {{- fail "ScalarDB Manager: \"scalarDbManager.frontend.httpRoute.parentRefs\" must contain at least one Gateway. ScalarDB Manager requires TLS termination with the Gateway API, and this chart does not create a Gateway, so you must create a Gateway with an HTTPS listener in advance and specify it here." }}
+{{- end }}
+
+{{/*
+Each parent must name the listener that the HTTPRoute attaches to.
+An HTTPRoute without "sectionName" attaches to every listener of the Gateway, including a plain HTTP listener, which would expose the frontend without TLS.
+The chart cannot read the Gateway, so it cannot check that the named listener is an HTTPS listener. This check only makes the choice of the listener explicit.
+*/}}
+{{- range $index, $parentRef := .Values.scalarDbManager.frontend.httpRoute.parentRefs }}
+  {{- if not (kindIs "map" $parentRef) }}
+    {{- fail (printf "ScalarDB Manager: \"scalarDbManager.frontend.httpRoute.parentRefs[%d]\" must be a map that has \"name\" and \"sectionName\"." $index) }}
+  {{- end }}
+  {{- if not (get $parentRef "name") }}
+    {{- fail (printf "ScalarDB Manager: \"scalarDbManager.frontend.httpRoute.parentRefs[%d].name\" must be set to the name of the Gateway." $index) }}
+  {{- end }}
+  {{- if not (get $parentRef "sectionName") }}
+    {{- fail (printf "ScalarDB Manager: \"scalarDbManager.frontend.httpRoute.parentRefs[%d].sectionName\" must be set to the name of the HTTPS listener of the Gateway. Without it, the HTTPRoute attaches to every listener of the Gateway, including a plain HTTP listener." $index) }}
+  {{- end }}
+{{- end }}

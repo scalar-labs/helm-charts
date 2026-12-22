@@ -1,0 +1,24 @@
+apiVersion: v2
+name: scalardb-manager
+description: A Helm chart for ScalarDB Manager
+type: application
+version: "0.0.0-SNAPSHOT"
+appVersion: "3.20.0"
+kubeVersion: ">= 1.31.0-0"
+deprecated: false
+icon: https://developers.scalar-labs.com/img/scalardb-logo-01.svg
+keywords:
+- database
+- scalardb
+- scalardb-manager
+home: https://scalar-labs.com/
+sources:
+  - https://github.com/scalar-labs/scalardb-manager-frontend
+  - https://github.com/scalar-labs/scalardb-manager-backend
+maintainers:
+  - name: Takanori Yokoyama
+    email: takanori.yokoyama@scalar-labs.com
+  - name: Masaru Nomura
+    email: masaru.nomura@scalar-labs.com
+  - name: Hiroyuki Yamada
+    email: hiroyuki.yamada@scalar-labs.com

@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "scalardb-manager.backend.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "scalardb-manager.backend.labels" . | nindent 4 }}
+data:
+  application.yaml: |
+    {{- include "scalardb-manager.backend.properties" . | nindent 4 }}

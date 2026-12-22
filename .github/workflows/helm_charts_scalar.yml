@@ -136,7 +136,15 @@ jobs:
             echo "helm dependency build charts/${chart_dir} chart..."
             helm dependency build charts/${chart_dir}
             echo "kubeval(idating) charts/${chart_dir} chart..."
-            helm kubeval "charts/${chart_dir}" -v "${KUBERNETES_VERSION#v}"
+            if [[ "${chart_dir}" == "scalardb-manager" ]]; then
+              # The scalardb-manager chart cannot be rendered with the default values, because it requires
+              # values that have no usable default (Gateway, database, and targets). Use the values for the CI.
+              # It also creates an HTTPRoute, which is a custom resource of the Gateway API. kubeval has no schema
+              # for it, so skip that kind only. The other resources of the chart are still validated.
+              helm kubeval "charts/${chart_dir}" -v "${KUBERNETES_VERSION#v}" -f "charts/${chart_dir}/ci/scalardb-manager-ct-values.yaml" --skip-kinds HTTPRoute
+            else
+              helm kubeval "charts/${chart_dir}" -v "${KUBERNETES_VERSION#v}"
+            fi
           done
         env:
           KUBERNETES_VERSION: ${{ matrix.k8s }}
@@ -153,6 +161,7 @@ jobs:
       DOCKER_REGISTRY_PASSWORD: ${{ secrets.CR_PAT }}
       DOCKER_REGISTRY_USERNAME: scalar-git
       DOCKER_REGISTRY_SERVER: ghcr.io
+      GATEWAY_API_VERSION: v1.7.1
     strategy:
       matrix:
         k8s:
@@ -215,6 +224,8 @@ jobs:
           helm install scalardb-cluster-for-scalar-admin-for-kubernetes ./charts/scalardb-cluster/ -f ./charts/scalardb-cluster/ci/scalardb-cluster-ct-values.yaml # Create ScalarDB Cluster for Scalar Admin for Kubernetes test.
           sleep 1 # Waiting for the StatefulSet creates a PostgreSQL pod.
           kubectl wait --for=condition=Ready --timeout=120s pod/postgresql-0
+          kubectl exec postgresql-0 -- env PGPASSWORD=postgres psql -U postgres -c "CREATE DATABASE scalardb_manager;" # Create database for ScalarDB Manager.
+          kubectl apply -f "https://raw.githubusercontent.com/kubernetes-sigs/gateway-api/${GATEWAY_API_VERSION}/config/crd/standard/gateway.networking.k8s.io_httproutes.yaml" # Create the HTTPRoute CRD for ScalarDB Manager. A Gateway controller is not needed because the test does not access the frontend through the HTTPRoute.
           kubectl create -f .github/schema-loading.yaml # Create schema for ScalarDB GraphQL and ScalarDB Analytics with PostgreSQL.
           kubectl wait --for=condition=complete --timeout=60s job/schema-loading
           kubectl wait --for=condition=available --timeout=300s deployment/scalardb-cluster-for-scalar-admin-for-kubernetes-node
