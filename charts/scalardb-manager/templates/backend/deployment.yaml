@@ -1,0 +1,136 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "scalardb-manager.backend.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  {{- with .Values.scalarDbManager.backend.deploymentAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  labels:
+    {{- $deploymentLabels := .Values.scalarDbManager.backend.deploymentLabels | default dict }}
+    {{- $chartLabels := include "scalardb-manager.backend.labels" . | fromYaml }}
+    {{- toYaml (merge $chartLabels $deploymentLabels) | nindent 4 }}
+spec:
+  # The backend is designed to run as a single replica, so two backend pods must not run at the same time.
+  # The number of replicas is set explicitly, and it is not configurable. Without this field, Helm would not manage it, and a number that was changed outside Helm, for example with "kubectl scale", would stay after "helm upgrade".
+  replicas: 1
+  # "Recreate" stops the old pod before it starts the new one. With the default "RollingUpdate", the old and the new pod would run side by side until the new one becomes ready.
+  # This causes downtime of the backend during every update, such as "helm upgrade" or a change of "properties". The downtime is accepted in exchange for never running two backend pods.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "scalardb-manager.backend.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        {{- $podAnnotations := .Values.scalarDbManager.backend.podAnnotations | default dict }}
+        {{- /* Hash only the content of application.yaml and not the whole rendered ConfigMap. The metadata of the ConfigMap, such as the "helm.sh/chart" label, changes without any change of the configuration and must not restart the pods. */}}
+        {{- $chartAnnotations := dict "scalar-labs.com/config-checksum" (include "scalardb-manager.backend.properties" . | sha256sum) }}
+        {{- toYaml (merge $chartAnnotations $podAnnotations) | nindent 8 }}
+      labels:
+        {{- $podLabels := .Values.scalarDbManager.backend.podLabels | default dict }}
+        {{- $chartPodLabels := include "scalardb-manager.backend.podLabels" . | fromYaml }}
+        {{- toYaml (merge $chartPodLabels $podLabels) | nindent 8 }}
+    spec:
+      {{- with .Values.scalarDbManager.backend.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "scalardb-manager.backend.serviceAccountName" . | quote }}
+      # This is set here only, and not on the ServiceAccount. The pod spec takes precedence over the setting of the ServiceAccount, so "serviceAccount.automount" is also applied when "serviceAccount.create" is false and the chart does not create the ServiceAccount.
+      automountServiceAccountToken: {{ .Values.scalarDbManager.backend.serviceAccount.automount }}
+      {{- with .Values.scalarDbManager.backend.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: backend
+          {{- with .Values.scalarDbManager.backend.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          image: "{{ .Values.scalarDbManager.backend.image.repository }}:{{ .Values.scalarDbManager.backend.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.scalarDbManager.backend.image.pullPolicy }}
+          ports:
+            # The container port is fixed to the port that the backend listens on. It is not taken from "service.port", because that value only sets the port of the Service and does not change where the backend listens.
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            # The port that the backend listens on is fixed to 8080 and cannot be changed. The container port, the Service, and the probes of this chart all rely on it.
+            # This is set as an environment variable, which takes precedence over application.yaml, so "server.port" in "properties" is ignored, in whatever form it is written.
+            # To change the port that clients connect to, set "scalarDbManager.backend.service.port" instead.
+            - name: SERVER_PORT
+              value: "8080"
+            # Enable the liveness and readiness health groups that the probes below rely on. This is set as an environment variable, which takes precedence over application.yaml, so that the probes do not depend on the default of Spring Boot or on "properties".
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            # Fix the port and the paths that the probes below and the "BACKEND_URL" of the frontend rely on. Without these, the same keys in "properties" would move the endpoints, and the probes would fail.
+            - name: MANAGEMENT_SERVER_PORT
+              value: "8080"
+            - name: MANAGEMENT_ENDPOINTS_WEB_BASE_PATH
+              value: "/actuator"
+            - name: SERVER_SERVLET_CONTEXT_PATH
+              value: "/"
+          {{- with .Values.scalarDbManager.backend.secretNames }}
+          # Expose the keys of the secrets as environment variables, so that "properties" can refer to credentials with the "${<NAME>}" syntax instead of containing them.
+          envFrom:
+            {{- range . }}
+            - secretRef:
+                name: {{ . }}
+            {{- end }}
+          {{- end }}
+          # The probes are fixed here on purpose. They use the liveness and readiness health groups and not the aggregated "/actuator/health", because that endpoint includes the health of the database, and a temporary failure of the database must not restart the pod or remove the only replica from the Service.
+          # The startup probe allows up to 5 minutes, because the database migration runs before the backend starts listening.
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          {{- with .Values.scalarDbManager.backend.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /app/config/scalardb-manager
+              readOnly: true
+          {{- with .Values.scalarDbManager.backend.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "scalardb-manager.backend.fullname" . }}
+      {{- with .Values.scalarDbManager.backend.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.scalarDbManager.backend.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.scalarDbManager.backend.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.scalarDbManager.backend.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

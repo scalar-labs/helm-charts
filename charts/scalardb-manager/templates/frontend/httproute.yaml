@@ -1,0 +1,30 @@
+{{/*
+The HTTPRoute is always created. ScalarDB Manager requires TLS termination with the Gateway API, so the frontend is exposed only through a Gateway.
+TLS is terminated by the HTTPS listener of the Gateway that "parentRefs" names. The chart does not create the Gateway.
+*/}}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "scalardb-manager.frontend.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "scalardb-manager.frontend.labels" . | nindent 4 }}
+  {{- with .Values.scalarDbManager.frontend.httpRoute.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  parentRefs:
+    {{- toYaml .Values.scalarDbManager.frontend.httpRoute.parentRefs | nindent 4 }}
+  {{- with .Values.scalarDbManager.frontend.httpRoute.hostnames }}
+  hostnames:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: {{ include "scalardb-manager.frontend.fullname" . }}
+          port: {{ .Values.scalarDbManager.frontend.service.port }}

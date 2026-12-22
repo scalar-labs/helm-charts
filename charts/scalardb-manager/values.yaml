@@ -1,0 +1,271 @@
+# Default values for scalardb-manager.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+scalarDbManager:
+
+  frontend:
+
+    # This sets the container image. More information can be found here: https://kubernetes.io/docs/concepts/containers/images/
+    image:
+      # -- Repository of the frontend container image.
+      repository: ghcr.io/scalar-labs/scalardb-manager-frontend
+      # -- Pull policy of the frontend container image.
+      pullPolicy: IfNotPresent
+      # -- Tag of the frontend container image. The default is the chart appVersion, because the frontend and the backend are released with the same version.
+      tag: ""
+
+    # -- Names of the secrets used to pull the frontend container image from a private registry. Each entry has the form `name: <secret name>`. More information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
+    imagePullSecrets: []
+
+    # This section builds out the service account. More information can be found here: https://kubernetes.io/docs/concepts/security/service-accounts/
+    serviceAccount:
+      # -- Whether the chart creates a service account for the frontend.
+      create: true
+      # -- Whether the API credentials of the service account are mounted in the frontend pods. The frontend does not call the Kubernetes API, so they are not mounted by default. This is applied to the pods, so it also takes effect when `create` is false.
+      automount: false
+      # -- Annotations to add to the service account.
+      annotations: {}
+      # -- The name of the service account to use. If not set and `create` is true, a name is generated using the fullname template. If not set and `create` is false, the `default` service account of the namespace is used.
+      name: ""
+
+    # -- Annotations to add to the pods.
+    podAnnotations: {}
+    # -- Labels to add to the pods. A key that the chart already sets, such as `app.kubernetes.io/name`, is managed by the chart and is rejected here.
+    podLabels: {}
+    # -- Annotations to add to the Deployment.
+    deploymentAnnotations: {}
+    # -- Labels to add to the Deployment. A key that the chart already sets, such as `app.kubernetes.io/name`, is managed by the chart and is rejected here.
+    deploymentLabels: {}
+
+    podSecurityContext:
+      seccompProfile:
+        # -- Seccomp profile of the frontend pods.
+        type: RuntimeDefault
+
+    securityContext:
+      # -- Linux capabilities of the container.
+      capabilities:
+        drop:
+          - ALL
+      # -- Whether the container must run as a non-root user.
+      runAsNonRoot: true
+      # -- UID that the container runs as. This is the UID of the `scalardb` user of the image. It must be numeric because the image declares its user by name, and the kubelet cannot verify `runAsNonRoot` against a user name. A platform that requires a UID from its own range, such as OpenShift with the restricted-v2 SCC, may reject this fixed UID. This value is a temporary measure. It is planned to be removed when the image declares a numeric user.
+      runAsUser: 201
+      # -- Whether a process in the container can gain more privileges than its parent process.
+      allowPrivilegeEscalation: false
+
+    # This is for setting up a service. More information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/
+    service:
+      # The type of the Service is fixed to ClusterIP and cannot be changed. The frontend must be accessed through the Gateway, which terminates TLS, so the Service is not exposed outside the cluster directly.
+      # -- The port of the Service. This does not change the port that the frontend listens on inside the container, which is fixed to 13000.
+      port: 13000
+      # -- Annotations to add to the Service.
+      annotations: {}
+
+    # -- Configuration of the HTTPRoute for the frontend.
+    # ScalarDB Manager requires TLS termination with the Gateway API, so the chart always creates this HTTPRoute, and it is the only way to access the frontend from outside the cluster.
+    # This chart creates an HTTPRoute only. It does not create a Gateway. TLS is terminated by the Gateway, not by the HTTPRoute, so you must create a Gateway that meets the following requirements in advance, and specify it in `parentRefs`.
+    # The Gateway must have a listener whose `protocol` is `HTTPS` and whose `tls.mode` is `Terminate`, with the certificate set in `tls.certificateRefs`.
+    # The `allowedRoutes` of that listener must allow the namespace of this release if the Gateway is in another namespace.
+    # The chart cannot read the Gateway, so it cannot check that the listener is an HTTPS listener. Make sure that `sectionName` names the HTTPS listener.
+    # @default -- See values.yaml
+    httpRoute:
+      # -- Annotations to add to the HTTPRoute.
+      annotations: {}
+      # -- Gateways that the HTTPRoute attaches to. At least one entry is required. The Gateways must already exist, because this chart does not create them.
+      # Each entry must have `name` and `sectionName`. `sectionName` is the name of the HTTPS listener of the Gateway. It is required because an HTTPRoute without it attaches to every listener of the Gateway, including a plain HTTP listener.
+      parentRefs: []
+      # - name: example-gateway
+      #   namespace: example-namespace
+      #   sectionName: https
+      # -- Hostnames of the HTTPRoute.
+      hostnames: []
+      # - scalardb.manager.example.com
+
+    # -- Resource requests and limits of the frontend container. The chart sets none by default, so the pods run with the BestEffort quality of service and are the first to be evicted when a node runs out of resources. Set both for a production deployment.
+    resources: {}
+      # We usually recommend not specifying default resources and leaving this as a conscious
+      # choice for the user. This also increases the chances that charts run on environments with few
+      # resources, such as Minikube. If you do want to specify resources, uncomment the following
+      # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
+      # limits:
+      #   cpu: 100m
+      #   memory: 128Mi
+      # requests:
+      #   cpu: 100m
+      #   memory: 128Mi
+
+    # -- Additional volumes on the output Deployment definition.
+    extraVolumes: []
+    # - name: heap-dump
+    #   emptyDir: {}
+
+    # -- Additional volumeMounts on the output Deployment definition.
+    extraVolumeMounts: []
+    # - name: heap-dump
+    #   mountPath: /dump
+
+    # -- Labels that a node must have for the frontend pods to be scheduled on it.
+    nodeSelector: {}
+
+    # -- Tolerations of the frontend pods.
+    tolerations: []
+
+    # -- Affinity rules of the frontend pods.
+    affinity: {}
+
+
+  backend:
+
+    # -- Configuration of the backend. These values are passed to the backend pod as they are, and are mounted as the application.yaml file of Spring Boot.
+    # `spring.datasource.url` and at least one target in `scalardb-manager.targets` are required. The backend does not start without them, so the chart rejects the installation when either of them is not set. Write both in the nested form that the default values use. The dotted form, such as `scalardb-manager.targets: [...]`, is not accepted.
+    # Changing these values restarts the backend pod, because the backend reads application.yaml only at startup. The backend runs as a single replica, and the old pod is stopped before the new pod starts, so the backend is unavailable during the restart.
+    # We recommend that you do not write credentials in these values, because they are stored in a ConfigMap as they are. Refer to environment variables with the `${<NAME>}` syntax instead, as the defaults of `spring.datasource.username` and `spring.datasource.password` do. In that case, you must create a secret that contains the environment variables and set its name to `scalarDbManager.backend.secretNames`. For example, you can create the secret by running `kubectl create secret generic scalardb-manager-credentials --from-literal=SPRING_DATASOURCE_USERNAME=postgres --from-literal=SPRING_DATASOURCE_PASSWORD=postgres --from-literal=TARGET_A_PASSWORD=admin`.
+    # With the default values, the backend cannot connect to the database unless the environment variables `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD` are set. This is intended, and the chart does not check it. In a production environment, we recommend that you set them with `scalarDbManager.backend.secretNames`. In a test environment, you can also write the user name and the password in `spring.datasource.username` and `spring.datasource.password` directly.
+    # Limitation: the port that the backend listens on is fixed to 8080 and cannot be changed. The chart sets the `SERVER_PORT` environment variable, which takes precedence over this file, so `server.port` is ignored here. To change the port that clients connect to, set `scalarDbManager.backend.service.port` instead.
+    properties:
+
+      spring:
+        flyway:
+          enabled: true
+          baseline-on-migrate: false
+          clean-disabled: true
+
+        task:
+          scheduling:
+            pool:
+              size: 5
+
+        datasource:
+          url: ""
+          # We recommend that you do not write credentials in this file. The defaults refer to environment variables, which you pass with a secret that is named in "scalarDbManager.backend.secretNames".
+          username: "${SPRING_DATASOURCE_USERNAME}"
+          password: "${SPRING_DATASOURCE_PASSWORD}"
+
+      scalardb-manager:
+        # At least one target is required. The backend does not start without a target, so the chart rejects an empty list.
+        # The targets must be written in this nested form. The dotted form ("scalardb-manager.targets: [...]") is not accepted.
+        targets: []
+        # - type: scalardb-cluster
+        #   displayName: Example ScalarDB Cluster A
+        #   cluster:
+        #     id: example-cluster-a
+        #     endpoint: example-cluster-a-endpoint:60053
+        #   auth:
+        #     enabled: true
+        #     username: ""
+        #     # We recommend that you refer to an environment variable here, in the same way as "spring.datasource.password".
+        #     password: "${TARGET_A_PASSWORD}"
+        #   runtime:
+        #     type: kubernetes
+        #     namespace: example-namespace
+        #     deployment: example-cluster-a-node
+        #     adminPort: 60053
+
+        storage:
+          retention: 7d
+
+        slow-query:
+          log:
+            threshold-ms: 1000
+
+    # This sets the container image. More information can be found here: https://kubernetes.io/docs/concepts/containers/images/
+    image:
+      # -- Repository of the backend container image.
+      repository: ghcr.io/scalar-labs/scalardb-manager-backend
+      # -- Pull policy of the backend container image.
+      pullPolicy: IfNotPresent
+      # -- Tag of the backend container image. The default is the chart appVersion, because the frontend and the backend are released with the same version.
+      tag: ""
+
+    # -- Names of the secrets used to pull the backend container image from a private registry. Each entry has the form `name: <secret name>`. More information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
+    imagePullSecrets: []
+
+    # -- Names of the secrets whose keys are exposed to the backend as environment variables. Use this together with the `${<NAME>}` syntax in `scalarDbManager.backend.properties` to keep credentials out of that value. We recommend this way of passing credentials, such as the user name and the password of the database and the passwords of the targets.
+    secretNames: []
+
+    # This section builds out the service account. More information can be found here: https://kubernetes.io/docs/concepts/security/service-accounts/
+    serviceAccount:
+      # -- Whether the chart creates a service account for the backend.
+      create: true
+      # -- Whether the API credentials of the service account are mounted in the backend pod. The backend calls the Kubernetes API to read the status of the targets, so this must be true. This is applied to the pod, so it also takes effect when `create` is false.
+      automount: true
+      # -- Annotations to add to the service account.
+      annotations: {}
+      # -- The name of the service account to use. If not set and `create` is true, a name is generated using the fullname template.
+      # This is required when `create` is false, and it cannot be `default` regardless of `create`.
+      # The backend must not run with the `default` service account of the namespace. The chart binds a ClusterRole that grants read access to pods, pod logs, pod metrics, and deployments in all namespaces to the backend service account. If that service account were `default`, every pod in the namespace that uses the `default` service account would get the same access. Use a dedicated service account instead.
+      name: ""
+
+    # -- Annotations to add to the pod. The key `scalar-labs.com/config-checksum` is managed by the chart and is rejected here.
+    podAnnotations: {}
+    # -- Labels to add to the pod. A key that the chart already sets, such as `app.kubernetes.io/name`, is managed by the chart and is rejected here.
+    podLabels: {}
+    # -- Annotations to add to the Deployment.
+    deploymentAnnotations: {}
+    # -- Labels to add to the Deployment. A key that the chart already sets, such as `app.kubernetes.io/name`, is managed by the chart and is rejected here.
+    deploymentLabels: {}
+
+    podSecurityContext:
+      seccompProfile:
+        # -- Seccomp profile of the backend pod.
+        type: RuntimeDefault
+
+    securityContext:
+      # -- Linux capabilities of the container.
+      capabilities:
+        drop:
+          - ALL
+      # -- Whether the container must run as a non-root user.
+      runAsNonRoot: true
+      # -- UID that the container runs as. This is the UID of the `scalardb` user of the image. It must be numeric because the image declares its user by name, and the kubelet cannot verify `runAsNonRoot` against a user name. A platform that requires a UID from its own range, such as OpenShift with the restricted-v2 SCC, may reject this fixed UID. This value is a temporary measure. It is planned to be removed when the image declares a numeric user.
+      runAsUser: 201
+      # -- Whether a process in the container can gain more privileges than its parent process.
+      allowPrivilegeEscalation: false
+
+    # This is for setting up a service. More information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/
+    service:
+      # The type of the Service is fixed to ClusterIP and cannot be changed. Only the frontend calls the backend, from inside the cluster, so the backend is not exposed outside the cluster. Exposing it would bypass the Gateway that terminates TLS.
+      # -- The port of the Service. This does not change the port that the backend listens on inside the container, which is fixed to 8080 and cannot be changed. The chart sets the `SERVER_PORT` environment variable, so `scalarDbManager.backend.properties.server.port` is ignored.
+      port: 8080
+      # -- Annotations to add to the Service.
+      annotations: {}
+
+    # -- Resource requests and limits of the backend container. The chart sets none by default, so the pod runs with the BestEffort quality of service and is the first to be evicted when a node runs out of resources. Set both for a production deployment.
+    resources: {}
+      # We usually recommend not specifying default resources and leaving this as a conscious
+      # choice for the user. This also increases the chances that charts run on environments with few
+      # resources, such as Minikube. If you do want to specify resources, uncomment the following
+      # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
+      # limits:
+      #   cpu: 100m
+      #   memory: 128Mi
+      # requests:
+      #   cpu: 100m
+      #   memory: 128Mi
+
+    # -- Additional volumes on the output Deployment definition. The name `config` is used by the chart for the volume that contains application.yaml and is rejected here.
+    extraVolumes: []
+    # - name: heap-dump
+    #   emptyDir: {}
+
+    # -- Additional volumeMounts on the output Deployment definition. The name `config` is used by the chart and is rejected here. A `mountPath` that overlaps `/app/config/scalardb-manager`, where the chart mounts application.yaml, is also rejected.
+    extraVolumeMounts: []
+    # - name: heap-dump
+    #   mountPath: /dump
+
+    # -- Labels that a node must have for the backend pod to be scheduled on it.
+    nodeSelector: {}
+
+    # -- Tolerations of the backend pod.
+    tolerations: []
+
+    # -- Affinity rules of the backend pod.
+    affinity: {}
+
+# -- Replaces the chart name in the generated resource names, keeping the release name.
+nameOverride: ""
+
+# -- Replaces the whole generated resource name, ignoring the release name and the chart name.
+fullnameOverride: ""

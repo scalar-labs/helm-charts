@@ -1,0 +1,104 @@
+{{/*
+Validate the values of the backend component.
+This file does not generate any resources.
+*/}}
+
+{{/*
+The annotations and labels managed by the chart always win over the user supplied ones because the Deployment "merge"s them with the chart ones as the first argument.
+The checks below exist so that a user who sets one of them is told that the value is ignored, instead of losing it silently.
+*/}}
+{{- if .Values.scalarDbManager.backend.podAnnotations }}
+  {{- if hasKey .Values.scalarDbManager.backend.podAnnotations "scalar-labs.com/config-checksum" }}
+    {{- fail "ScalarDB Manager: \"scalarDbManager.backend.podAnnotations\" cannot contain the key \"scalar-labs.com/config-checksum\" as it is managed by the chart." }}
+  {{- end }}
+{{- end }}
+
+{{/*
+The reserved keys are read from the label helper that each resource actually uses, so that they cannot drift from the labels the templates set.
+The pod template does not carry "helm.sh/chart", so that key is reserved only for the Deployment.
+*/}}
+{{- $reservedLabels := dict "podLabels" (include "scalardb-manager.backend.podLabels" . | fromYaml) "deploymentLabels" (include "scalardb-manager.backend.labels" . | fromYaml) }}
+{{- range $field, $chartLabels := $reservedLabels }}
+  {{- range $key, $value := index $.Values.scalarDbManager.backend $field }}
+    {{- if hasKey $chartLabels $key }}
+      {{- fail (printf "ScalarDB Manager: \"scalarDbManager.backend.%s\" cannot contain the key \"%s\" as it is managed by the chart." $field $key) }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+
+{{/*
+Validate that the extra volumes and volume mounts do not reuse a volume name owned by the chart.
+A duplicated volume name is rejected by the API server, but a duplicated volume mount name is valid and silently mounts the chart's volume at the extra path.
+*/}}
+{{- $reservedVolumeNames := list "config" }}
+{{- range $field := list "extraVolumes" "extraVolumeMounts" }}
+  {{- range $entry := index $.Values.scalarDbManager.backend $field }}
+    {{- if kindIs "map" $entry }}
+      {{- $name := dig "name" "" $entry }}
+      {{- if has $name $reservedVolumeNames }}
+        {{- fail (printf "ScalarDB Manager: \"scalarDbManager.backend.%s\" cannot contain the name \"%s\" because it is managed by the chart. Use a different name." $field $name) }}
+      {{- end }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+
+{{/*
+Validate that the extra volume mounts do not overlap the path that the chart mounts the backend configuration on.
+The API server compares "mountPath" as a plain string, so it only rejects an exact duplicate. A path that differs only in notation, such as a trailing slash, passes validation and then shadows the chart's mount at runtime, which silently changes what the backend reads.
+A parent or a child of a chart-owned path passes validation as well, so the paths are compared after "clean" in both directions.
+The root path is compared separately, because appending "/" to it does not produce a prefix of any other path.
+*/}}
+{{- $ownedMountPaths := list "/app/config/scalardb-manager" }}
+{{- range $entry := .Values.scalarDbManager.backend.extraVolumeMounts }}
+  {{- if kindIs "map" $entry }}
+    {{- $rawPath := dig "mountPath" "" $entry }}
+    {{- if $rawPath }}
+      {{- $path := clean $rawPath }}
+      {{- range $owned := $ownedMountPaths }}
+        {{- if or (eq $path $owned) (eq $path "/") (hasPrefix (printf "%s/" $owned) $path) (hasPrefix (printf "%s/" $path) $owned) }}
+          {{- fail (printf "ScalarDB Manager: \"scalarDbManager.backend.extraVolumeMounts\" cannot mount at \"%s\" because it overlaps \"%s\", which is managed by the chart. Use a path outside that tree." $rawPath $owned) }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+
+{{/*
+Validate that the backend does not use the "default" ServiceAccount of the namespace.
+The ClusterRoleBinding grants the backend ServiceAccount read access to pods, pod logs, pod metrics and deployments in all namespaces. If that ServiceAccount were "default", that access would be granted to every pod in the namespace that uses it.
+The name "default" is rejected regardless of "create". With "create" set to true, the chart would render a ServiceAccount named "default" and bind the ClusterRole to it. That installation normally fails because the namespace already has a "default" ServiceAccount, but it succeeds when Helm creates or already owns that ServiceAccount.
+When the chart does not create a ServiceAccount, the name is required, because the pods would otherwise fall back to "default".
+The name is trimmed before it is checked. YAML drops the surrounding spaces of an unquoted value, so a name such as " default" would otherwise pass the check and still select "default". The templates also render the name quoted, so that it reaches Kubernetes exactly as it was checked.
+*/}}
+{{- $serviceAccountName := .Values.scalarDbManager.backend.serviceAccount.name | default "" | toString | trim }}
+{{- if eq $serviceAccountName "default" }}
+  {{- fail "ScalarDB Manager: \"scalarDbManager.backend.serviceAccount.name\" cannot be \"default\". The chart binds a ClusterRole to the backend ServiceAccount, which would grant that access to every pod in the namespace that uses the \"default\" ServiceAccount. Use a dedicated ServiceAccount instead." }}
+{{- end }}
+{{- if and (not .Values.scalarDbManager.backend.serviceAccount.create) (not $serviceAccountName) }}
+  {{- fail "ScalarDB Manager: \"scalarDbManager.backend.serviceAccount.name\" must be set when \"scalarDbManager.backend.serviceAccount.create\" is false. The chart binds a ClusterRole to the backend ServiceAccount, so it does not fall back to the \"default\" ServiceAccount of the namespace. Create a dedicated ServiceAccount in advance and specify its name." }}
+{{- end }}
+
+{{/*
+The values below are read with "default dict" so that an explicitly nulled "properties" tree does not break the templates.
+"server.port" is not validated here. The Deployment fixes the port with the "SERVER_PORT" environment variable, which takes precedence over application.yaml.
+*/}}
+{{- $properties := .Values.scalarDbManager.backend.properties | default dict }}
+
+{{/*
+Validate that at least one target is set.
+The backend refuses to start without a target, which is the intended behavior of the product. Without this check, the installation would succeed and the pods would then fail at startup, so the missing setting would only be visible in the logs of the pods.
+The targets are read only from the nested form ("scalardb-manager: {targets: [...]}"), which is the form that the default values use.
+The dotted form ("scalardb-manager.targets: [...]") is not accepted on purpose, although Spring Boot can read it. The chart supports one form only, so targets that are written in the dotted form are treated as not set and fail this check.
+*/}}
+{{- if not (dig "scalardb-manager" "targets" list $properties) }}
+  {{- fail "ScalarDB Manager: \"scalarDbManager.backend.properties.scalardb-manager.targets\" must contain at least one target because the backend does not start without a target to manage. The targets must be written in nested form (\"scalardb-manager: {targets: [...]}\"). The dotted form (\"scalardb-manager.targets: [...]\") is not accepted." }}
+{{- end }}
+
+{{/*
+Validate that the URL of the database is set.
+The backend needs a database, and the default of "spring.datasource.url" is empty. Without this check, the installation would succeed and the pods would then fail at startup.
+This is a simple check on purpose. It reads only the nested form ("spring: {datasource: {url: ...}}"), which is the form that the default values use, and it does not check the format of the URL, the user name, or the password.
+*/}}
+{{- if not (dig "spring" "datasource" "url" "" $properties) }}
+  {{- fail "ScalarDB Manager: \"scalarDbManager.backend.properties.spring.datasource.url\" must be set because the backend requires a database to run." }}
+{{- end }}

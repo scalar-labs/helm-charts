@@ -1,0 +1,19 @@
+{{- $frontend := .Values.scalarDbManager.frontend -}}
+{{- $routeName := include "scalardb-manager.frontend.fullname" . -}}
+ScalarDB Manager is exposed through the HTTPRoute "{{ $routeName }}", which attaches to the following Gateway listeners:
+{{- range $frontend.httpRoute.parentRefs }}
+  - {{ .namespace | default $.Release.Namespace }}/{{ .name }} (listener: {{ .sectionName }})
+{{- end }}
+{{- with $frontend.httpRoute.hostnames }}
+
+Access ScalarDB Manager with HTTPS at the following hostnames:
+{{- range . }}
+  - https://{{ . }}
+{{- end }}
+{{- end }}
+
+ScalarDB Manager requires TLS termination with the Gateway API. This chart does not create the Gateways.
+Each listener above must be an HTTPS listener that terminates TLS. The port and the address depend on the Gateways.
+You can check whether the Gateways accepted the HTTPRoute by running this command:
+
+  kubectl get --namespace {{ .Release.Namespace }} httproute/{{ $routeName }} -o jsonpath="{.status.parents}"
